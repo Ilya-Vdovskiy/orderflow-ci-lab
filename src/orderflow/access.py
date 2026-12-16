@@ -13,18 +13,34 @@ class Principal:
 def can_view_order(principal: Principal, record: dict) -> bool:
     if not principal.active:
         return False
-    if principal.role == 'admin':
-        return True
-    return record.get('owner_id') == principal.user_id
+    if record.get('tenant_id') != principal.tenant_id:
+        return False
+    return principal.role == 'admin' or record.get('owner_id') == principal.user_id
 
 def visible_orders(principal: Principal, orders: list[dict]) -> list[dict]:
     return [order for order in orders if can_view_order(principal, order)]
 
+def trusted_host(host: str | None, allowed: str) -> bool:
+    domain = allowed.casefold().rstrip('.')
+    if not host or not domain:
+        return False
+    labels = host.casefold().rstrip('.').split('.')
+    expected = domain.split('.')
+    return all(labels) and labels[-len(expected):] == expected
+
+
 def safe_return_url(url: str, allowed_host: str) -> bool:
-    parsed = urlparse(url)
-    if not parsed.netloc:
-        return url.startswith('/') and not url.startswith('//')
-    return parsed.hostname is not None and parsed.hostname.endswith(allowed_host)
+    if '\\' in url or any(ord(char) < 32 for char in url):
+        return False
+    try:
+        parsed = urlparse(url)
+        if not parsed.netloc:
+            return not parsed.scheme and url.startswith('/') and not url.startswith('//')
+        return (parsed.scheme == 'https' and parsed.username is None
+                and trusted_host(parsed.hostname, allowed_host))
+    except ValueError:
+        return False
+
 
 def session_valid(expires_at: str, current: datetime | None = None) -> bool:
     if current is None:
