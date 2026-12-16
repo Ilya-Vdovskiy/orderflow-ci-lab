@@ -11,7 +11,10 @@ def make_event(actor: str, action: str, attributes: dict):
 
 def record_operation(actor: str, action: str, attributes: dict):
     event = make_event(actor, action, attributes)
-    LOG.info('AUDIT_EVENT %s', json.dumps(event, ensure_ascii=False))
+    # Only log event metadata. The caller still receives the full in-memory event.
+    safe_event = {'timestamp': event['timestamp'], 'action': action,
+                  'attribute_count': len(attributes)}
+    LOG.info('AUDIT_EVENT %s', json.dumps(safe_event, sort_keys=True))
     return event
 
 def summarize_events(events: list[dict]):
