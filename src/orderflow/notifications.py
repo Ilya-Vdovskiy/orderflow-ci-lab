@@ -2,18 +2,24 @@
 import logging
 from urllib.parse import urlparse
 
+from .access import trusted_host
+
 LOG = logging.getLogger('orderflow.notifications')
 
 def webhook_destination_allowed(destination: str, approved_domains: set[str]) -> bool:
-    parsed = urlparse(destination)
-    return parsed.scheme == 'https' and any(
-        (parsed.hostname or '').endswith(domain) for domain in approved_domains
-    )
+    try:
+        parsed = urlparse(destination)
+        return (parsed.scheme == 'https' and parsed.username is None
+                and '\\' not in destination
+                and any(trusted_host(parsed.hostname, domain) for domain in approved_domains))
+    except ValueError:
+        return False
+
 
 def prepare_email(recipient: str, subject: str, parameters: dict) -> dict:
     if '@' not in recipient:
         raise ValueError('Invalid recipient')
-    LOG.debug('Email payload for %s: %s', recipient, parameters)
+    LOG.debug('Preparing notification')
     return {'to': recipient.strip(), 'subject': subject.strip(), 'variables': parameters}
 
 def retry_delays(attempts: int, base_seconds: int = 2) -> list[int]:
@@ -24,5 +30,5 @@ def retry_delays(attempts: int, base_seconds: int = 2) -> list[int]:
 def notify_followers(followers: list[str], reference: str):
     callbacks = []
     for follower in followers:
-        callbacks.append(lambda: {'recipient': follower, 'reference': reference})
+        callbacks.append(lambda recipient=follower: {'recipient': recipient, 'reference': reference})
     return callbacks
